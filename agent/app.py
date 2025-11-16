@@ -28,7 +28,46 @@ async def main():
     # 5. Create list with messages and add there SYSTEM_PROMPT with instructions to LLM
     # 6. Add to messages Prompts from MCP server as User messages
     # 7. Create console chat (infinite loop + ability to exit from chat + preserve message history after the call to OpenAIClient client)
-    raise NotImplementedError()
+    async with MCPClient(mcp_server_url="http://localhost:8005/mcp") as mcp_client:
+        # Get and print available resources
+        resources = await mcp_client.session.list_resources()
+        print("Available MCP Resources:")
+        for resource in resources.resources:
+            print(f"- {resource.name}: {resource.description}")
+
+        # Get and print available tools
+        tools = await mcp_client.get_tools()
+        print("\nAvailable MCP Tools:")
+        for tool in tools:
+            print(json.dumps(tool, indent=2))
+
+        # Create OpenAIClient
+        openai_client = OpenAIClient(
+            api_key=os.getenv("OPENAI_API_KEY"),
+            model="gpt-4o",
+            tools=tools,
+            mcp_client=mcp_client
+        )
+
+        # Prepare messages
+        messages = [Message(role=Role.SYSTEM, content=SYSTEM_PROMPT)]
+
+        # Add prompts from MCP server as User messages
+        prompts = await mcp_client.get_prompts()
+        for prompt in prompts:
+            prompt_content = await mcp_client.get_prompt(prompt.name)
+            messages.append(Message(role=Role.USER, content=prompt_content))
+
+        # Console chat loop
+        while True:
+            user_input = input("\nYou: ")
+            if user_input.lower() in {"exit", "quit"}:
+                print("Exiting chat.")
+                break
+
+            messages.append(Message(role=Role.USER, content=user_input))
+            response_message = await openai_client.get_completion(messages)
+            messages.append(response_message)
 
 
 if __name__ == "__main__":
